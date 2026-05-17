@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GuardianAR Interactive Parking Lot</title>
+  <style>
+    :root {
+      --bg: #0a1016;
+      --panel: #0f1821;
+      --ink: #dbe7f2;
+      --soft: #91a7ba;
+      --line: #20313f;
+      --ok: #00b786;
+      --warn: #ffb000;
+      --danger: #ff5c57;
+      --blue: #2d9cff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 18px;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 5%, #1b3d56 0, transparent 35%),
+        radial-gradient(circle at 85% 0, #33274c 0, transparent 30%),
+        var(--bg);
+      min-height: 100vh;
+    }
+
+    .app {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+      grid-template-columns: 1.25fr 1fr;
+    }
+
+    .panel {
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01));
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.45rem;
+      letter-spacing: 0.2px;
+    }
+
+    .sub {
+      margin: 0 0 12px;
+      color: var(--soft);
+    }
+
+    .scene-wrap {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      background: #0b1219;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0b1219;
+    }
+
+    .hud {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 10px;
+      background: rgba(7, 11, 16, 0.78);
+      color: #adbed0;
+      padding: 7px 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.84rem;
+      flex-wrap: wrap;
+    }
+
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 12px;
+      color: white;
+      cursor: pointer;
+      background: var(--blue);
+      font-weight: 600;
+    }
+
+    button.secondary { background: #243747; }
+    button.warn { background: #ff8a24; }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(130px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 10px;
+    }
+
+    .label {
+      color: var(--soft);
+      font-size: 0.8rem;
+      margin-bottom: 6px;
+    }
+
+    .value {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .zone {
+      display: inline-block;
+      margin-top: 6px;
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .zone.calm { color: var(--ok); background: rgba(0,183,134,0.15); }
+    .zone.elevated { color: var(--warn); background: rgba(255,176,0,0.15); }
+    .zone.critical { color: var(--danger); background: rgba(255,92,87,0.15); }
+
+    .prompt-box {
+      font-size: 1rem;
+      line-height: 1.4;
+      min-height: 58px;
+    }
+
+    pre {
+      margin: 0;
+      background: #071019;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      color: #a9c2d7;
+      max-height: 270px;
+      overflow: auto;
+      white-space: pre-wrap;
+      font-size: 0.78rem;
+    }
+
+    video { display: none; }
+
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="panel">
+      <h1>GuardianAR Interactive Parking Lot Scenario</h1>
+      <p class="sub">Your face is composited into a parking lot scene, a threat approaches, and you must act under time pressure.</p>
+
+      <div class="scene-wrap">
+        <canvas id="scene" width="960" height="540"></canvas>
+        <div class="hud">
+          <span id="modeText">Mode: Virtual Avatar</span>
+          <span id="zoneText">Zone: N/A</span>
+          <span id="scenarioText">Scenario: idle</span>
+          <span id="timerText">Timer: --</span>
+        </div>
+      </div>
+
+      <video id="camera" autoplay muted playsinline></video>
+
+      <div class="controls">
+        <button id="cameraBtn">Enable Camera Face Capture</button>
+        <button class="secondary" id="virtualBtn">Use Virtual Avatar</button>
+        <button id="startBtn">Start Threat Scenario</button>
+        <button class="secondary" id="stressBtn">Run Stress Check</button>
+        <button class="warn" id="resetBtn">Reset</button>
+      </div>
+
+      <div class="controls">
+        <button class="secondary action-btn" data-action="step_back" disabled>Step Back</button>
+        <button class="secondary action-btn" data-action="move_to_light" disabled>Move To Light</button>
+        <button class="secondary action-btn" data-action="seek_help" disabled>Seek Help</button>
+        <button class="secondary action-btn" data-action="run_to_exit" disabled>Run To Exit</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="stats">
+        <section class="card">
+          <div class="label">Stress Score</div>
+          <div id="stressScore" class="value">-</div>
+          <div id="stressZone" class="zone calm">N/A</div>
+        </section>
+        <section class="card">
+          <div class="label">Survival</div>
+          <div id="survival" class="value">-</div>
+        </section>
+        <section class="card">
+          <div class="label">De-escalation</div>
+          <div id="deescalation" class="value">-</div>
+        </section>
+        <section class="card">
+          <div class="label">Panic Recovery</div>
+          <div id="recovery" class="value">-</div>
+        </section>
+      </div>
+
+      <section class="card" style="margin-bottom:10px;">
+        <div class="label">Adaptive Coaching Prompt</div>
+        <div id="coaching" class="prompt-box">Start scenario to begin training loop.</div>
+      </section>
+
+      <section class="card">
+        <div class="label">Session Log</div>
+        <pre id="log"></pre>
+      </section>
+    </section>
+  </div>
+
+  <script>
+    const BASE_URL = "http://127.0.0.1:8000";
+    const sessionId = `web-${Date.now()}`;
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const video = document.getElementById("camera");
+
+    const modeText = document.getElementById("modeText");
+    const zoneText = document.getElementById("zoneText");
+    const scenarioText = document.getElementById("scenarioText");
+    const timerText = document.getElementById("timerText");
+
+    const stressScoreEl = document.getElementById("stressScore");
+    const stressZoneEl = document.getElementById("stressZone");
+    const survivalEl = document.getElementById("survival");
+    const deescalationEl = document.getElementById("deescalation");
+    const recoveryEl = document.getElementById("recovery");
+    const coachingEl = document.getElementById("coaching");
+    const logEl = document.getElementById("log");
+
+    const startBtn = document.getElementById("startBtn");
+    const stressBtn = document.getElementById("stressBtn");
+    const actionButtons = Array.from(document.querySelectorAll(".action-btn"));
+
+    const state = {
+      mode: "virtual",
+      cameraEnabled: false,
+      scenarioRunning: false,
+      threatProgress: 0,
+      latestStress: 50,
+      stressZone: "N/A",
+      promptActive: false,
+      promptStartedAt: 0,
+      scenarioStartedAt: 0,
+      actionTaken: false,
+      responseDelayMs: 700,
+      faceBox: null,
+      detector: null,
+      nextStressAt: 0
+    };
+
+    function appendLog(obj) {
+      logEl.textContent += `${new Date().toLocaleTimeString()} ${JSON.stringify(obj, null, 2)}\n\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function clamp(v, lo, hi) {
+      return Math.max(lo, Math.min(hi, v));
+    }
+
+    function setZone(zone) {
+      state.stressZone = zone;
+      zoneText.textContent = `Zone: ${zone}`;
+      stressZoneEl.textContent = zone;
+      stressZoneEl.className = `zone ${zone}`;
+    }
+
+    async function setupFaceDetector() {
+      if ("FaceDetector" in window) {
+        state.detector = new FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
+      }
+    }
+
+    async function enableCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        video.srcObject = stream;
+        state.mode = "camera";
+        state.cameraEnabled = true;
+        modeText.textContent = "Mode: Camera Face Capture";
+        appendLog({ type: "mode", message: "Camera face capture enabled" });
+      } catch (err) {
+        appendLog({ error: "Camera access denied/unavailable", detail: err.message });
+      }
+    }
+
+    function useVirtual() {
+      if (video.srcObject) {
+        video.srcObject.getTracks().forEach(track => track.stop());
+      }
+      video.srcObject = null;
+      state.mode = "virtual";
+      state.cameraEnabled = false;
+      state.faceBox = null;
+      modeText.textContent = "Mode: Virtual Avatar";
+      appendLog({ type: "mode", message: "Virtual avatar mode enabled" });
+    }
+
+    async function detectFaceIfNeeded() {
+      if (!state.cameraEnabled || !state.detector || video.readyState < 2) {
+        return;
+      }
+
+      try {
+        const faces = await state.detector.detect(video);
+        if (faces.length > 0) {
+          const box = faces[0].boundingBox;
+          state.faceBox = {
+            x: box.x,
+            y: box.y,
+            width: box.width,
+            height: box.height
+          };
+        }
+      } catch {
+        state.faceBox = null;
+      }
+    }
+
+    function drawParkingLot(w, h) {
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.52);
+      sky.addColorStop(0, "#162a3a");
+      sky.addColorStop(1, "#22384a");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h * 0.52);
+
+      const ground = ctx.createLinearGradient(0, h * 0.52, 0, h);
+      ground.addColorStop(0, "#1a232c");
+      ground.addColorStop(1, "#10171f");
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, h * 0.52, w, h * 0.48);
+
+      for (let i = 0; i < 8; i++) {
+        const x = i * (w / 7);
+        ctx.strokeStyle = "rgba(220,235,255,0.12)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, h * 0.54);
+        ctx.lineTo(x + 34, h * 0.98);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "rgba(255,217,97,0.7)";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([18, 12]);
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.66);
+      ctx.lineTo(w, h * 0.66);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "rgba(4,9,14,0.92)";
+      ctx.fillRect(60, h * 0.42, 180, 95);
+      ctx.fillRect(w - 260, h * 0.40, 200, 115);
+
+      drawLamp(90, h * 0.24, h);
+      drawLamp(w - 110, h * 0.20, h);
+    }
+
+    function drawLamp(x, yTop, h) {
+      ctx.strokeStyle = "rgba(180,205,230,0.45)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x, yTop);
+      ctx.lineTo(x, h * 0.62);
+      ctx.stroke();
+
+      const glow = ctx.createRadialGradient(x, yTop, 8, x, yTop, 70);
+      glow.addColorStop(0, "rgba(255,240,160,0.55)");
+      glow.addColorStop(1, "rgba(255,240,160,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, yTop, 70, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawUserInScene(w, h) {
+      const cx = w * 0.5;
+      const cy = h * 0.78;
+      const radius = Math.min(w, h) * 0.14;
+
+      if (state.cameraEnabled && video.readyState >= 2) {
+        let sx = video.videoWidth * 0.34;
+        let sy = video.videoHeight * 0.2;
+        let sw = video.videoWidth * 0.32;
+        let sh = video.videoHeight * 0.42;
+
+        if (state.faceBox) {
+          const b = state.faceBox;
+          sx = clamp(b.x - b.width * 0.35, 0, video.videoWidth - 1);
+          sy = clamp(b.y - b.height * 0.45, 0, video.videoHeight - 1);
+          sw = clamp(b.width * 1.7, 80, video.videoWidth - sx);
+          sh = clamp(b.height * 2.1, 100, video.videoHeight - sy);
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.filter = "contrast(1.06) brightness(1.03)";
+        ctx.drawImage(video, sx, sy, sw, sh, cx - radius, cy - radius, radius * 2, radius * 2);
+        ctx.restore();
+
+        ctx.strokeStyle = "rgba(77,195,255,0.9)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius + 2, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#263544";
+        ctx.beginPath();
+        ctx.arc(cx, cy - radius * 0.4, radius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(cx - radius * 0.45, cy - radius * 0.05, radius * 0.9, radius * 0.95);
+
+        ctx.fillStyle = "rgba(77,195,255,0.9)";
+        ctx.font = "bold 16px Segoe UI";
+        ctx.textAlign = "center";
+        ctx.fillText("YOU", cx, cy + radius + 20);
+      }
+    }
+
+    function drawThreat(w, h) {
+      if (!state.scenarioRunning) {
+        return;
+      }
+
+      const p = state.threatProgress;
+      const x = w * (0.86 - p * 0.42);
+      const y = h * (0.61 - p * 0.1);
+      const radius = 18 + p * 22;
+
+      ctx.strokeStyle = p > 0.75 ? "#ff5c57" : "#ffb000";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255,92,87,0.18)";
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ff9c98";
+      ctx.font = "bold 15px Segoe UI";
+      ctx.textAlign = "center";
+      ctx.fillText("THREAT", x, y + radius + 18);
+
+      const userX = w * 0.5;
+      const userY = h * 0.78;
+
+      ctx.strokeStyle = p > 0.75 ? "rgba(255,92,87,0.82)" : "rgba(255,176,0,0.82)";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([10, 9]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(userX, userY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function drawSafeRoute(w, h) {
+      const zone = state.stressZone;
+      const color = zone === "critical" ? "#ff5c57" : zone === "elevated" ? "#ffb000" : "#00b786";
+      const endX = zone === "critical" ? w * 0.08 : zone === "elevated" ? w * 0.2 : w * 0.3;
+      const endY = zone === "critical" ? h * 0.14 : zone === "elevated" ? h * 0.27 : h * 0.34;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, h * 0.78);
+      ctx.quadraticCurveTo(w * 0.4, h * 0.54, endX, endY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "rgba(0,183,134,0.9)";
+      ctx.beginPath();
+      ctx.arc(endX, endY, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawPromptOverlay(w, h) {
+      if (!state.promptActive) {
+        return;
+      }
+
+      const secondsLeft = Math.max(0, 6 - Math.floor((Date.now() - state.promptStartedAt) / 1000));
+      ctx.fillStyle = "rgba(6,10,15,0.72)";
+      ctx.fillRect(w * 0.22, h * 0.04, w * 0.56, 58);
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.strokeRect(w * 0.22, h * 0.04, w * 0.56, 58);
+
+      ctx.fillStyle = "#f2f7ff";
+      ctx.font = "bold 18px Segoe UI";
+      ctx.textAlign = "center";
+      ctx.fillText(`Choose action now (${secondsLeft}s)`, w * 0.5, h * 0.08);
+    }
+
+    function renderScene() {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      drawParkingLot(w, h);
+      drawUserInScene(w, h);
+      drawThreat(w, h);
+      drawSafeRoute(w, h);
+      drawPromptOverlay(w, h);
+
+      requestAnimationFrame(renderScene);
+    }
+
+    function setActionsEnabled(enabled) {
+      actionButtons.forEach(btn => {
+        btn.disabled = !enabled;
+      });
+    }
+
+    async function runStressCheck() {
+      const frames = [sampleFrame(), sampleFrame(), sampleFrame()];
+      const payload = {
+        session_id: sessionId,
+        scenario: "parking_lot_night",
+        threat_level: state.threatProgress > 0.7 ? "high" : "medium",
+        recent_frames: frames
+      };
+
+      const res = await fetch(`${BASE_URL}/v1/stress/score`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`API ${res.status}: ${text}`);
+      }
+
+      const data = await res.json();
+      state.latestStress = data.stress_score;
+
+      stressScoreEl.textContent = data.stress_score;
+      setZone(data.stress_zone);
+      coachingEl.textContent = data.coaching_prompt;
+      appendLog({ type: "stress", data });
+    }
+
+    function sampleFrame() {
+      const proximity = state.threatProgress;
+      const promptDelay = state.promptActive ? Date.now() - state.promptStartedAt : 600;
+
+      const faceTension = clamp(0.35 + proximity * 0.5 + (Math.random() * 0.18 - 0.09), 0, 1);
+      const voiceTremor = clamp(0.2 + proximity * 0.45 + (Math.random() * 0.2 - 0.08), 0, 1);
+      const gazeStability = clamp(0.9 - proximity * 0.45 + (Math.random() * 0.15 - 0.08), 0, 1);
+      const postureConfidence = clamp(0.82 - proximity * 0.4 + (Math.random() * 0.16 - 0.08), 0, 1);
+      const responseDelay = clamp(promptDelay + Math.floor(Math.random() * 180 - 90), 250, 2500);
+
+      state.responseDelayMs = responseDelay;
+
+      return {
+        timestamp_ms: Date.now(),
+        face_tension: +faceTension.toFixed(3),
+        voice_tremor: +voiceTremor.toFixed(3),
+        gaze_stability: +gazeStability.toFixed(3),
+        response_delay_ms: responseDelay,
+        posture_confidence: +postureConfidence.toFixed(3)
+      };
+    }
+
+    async function evaluateAction(action) {
+      const elapsedSec = state.promptStartedAt ? (Date.now() - state.promptStartedAt) / 1000 : 2.3;
+
+      const payload = {
+        session_id: sessionId,
+        scenario: "parking_lot_night",
+        threat_level: state.threatProgress > 0.7 ? "high" : "medium",
+        stress_score: state.latestStress,
+        action,
+        elapsed_seconds: +elapsedSec.toFixed(2)
+      };
+
+      const res = await fetch(`${BASE_URL}/v1/decision/evaluate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`API ${res.status}: ${text}`);
+      }
+
+      const data = await res.json();
+      survivalEl.textContent = data.survival_score;
+      deescalationEl.textContent = data.deescalation_score;
+      recoveryEl.textContent = data.panic_recovery_score;
+      coachingEl.textContent = data.feedback;
+
+      state.actionTaken = true;
+      state.promptActive = false;
+      setActionsEnabled(false);
+      scenarioText.textContent = "Scenario: action submitted";
+
+      appendLog({ type: "decision", action, elapsed_seconds: +elapsedSec.toFixed(2), data });
+    }
+
+    function startScenario() {
+      state.scenarioRunning = true;
+      state.actionTaken = false;
+      state.promptActive = false;
+      state.threatProgress = 0;
+      state.scenarioStartedAt = Date.now();
+      state.nextStressAt = Date.now() + 1200;
+      scenarioText.textContent = "Scenario: threat approaching";
+      timerText.textContent = "Timer: 0.0s";
+      coachingEl.textContent = "Scan your surroundings. Threat detected at distance.";
+      setActionsEnabled(false);
+      appendLog({ type: "scenario", message: "Scenario started" });
+    }
+
+    function resetScenario() {
+      state.scenarioRunning = false;
+      state.promptActive = false;
+      state.actionTaken = false;
+      state.threatProgress = 0;
+      state.latestStress = 50;
+      setActionsEnabled(false);
+      scenarioText.textContent = "Scenario: idle";
+      timerText.textContent = "Timer: --";
+      setZone("N/A");
+      coachingEl.textContent = "Start scenario to begin training loop.";
+    }
+
+    async function tickScenario() {
+      if (!state.scenarioRunning) {
+        return;
+      }
+
+      const elapsed = (Date.now() - state.scenarioStartedAt) / 1000;
+      timerText.textContent = `Timer: ${elapsed.toFixed(1)}s`;
+
+      state.threatProgress = clamp(elapsed / 10, 0, 1);
+
+      if (Date.now() >= state.nextStressAt) {
+        state.nextStressAt = Date.now() + 1800;
+        try {
+          await runStressCheck();
+        } catch (err) {
+          appendLog({ error: err.message });
+        }
+      }
+
+      if (state.threatProgress >= 0.55 && !state.promptActive && !state.actionTaken) {
+        state.promptActive = true;
+        state.promptStartedAt = Date.now();
+        setActionsEnabled(true);
+        scenarioText.textContent = "Scenario: choose action";
+        coachingEl.textContent = "Threat is close. Choose your next move now.";
+        appendLog({ type: "prompt", message: "Action required" });
+      }
+
+      if (state.promptActive && Date.now() - state.promptStartedAt > 6200 && !state.actionTaken) {
+        state.promptActive = false;
+        setActionsEnabled(false);
+        scenarioText.textContent = "Scenario: delayed response";
+        coachingEl.textContent = "Delay detected. Train faster escape decisions under pressure.";
+        appendLog({ type: "prompt", message: "No action selected in time" });
+      }
+
+      if (state.threatProgress >= 1) {
+        state.scenarioRunning = false;
+        scenarioText.textContent = state.actionTaken ? "Scenario: completed" : "Scenario: high risk outcome";
+        if (!state.actionTaken) {
+          coachingEl.textContent = "Scenario ended without action. Repeat and choose a safety action earlier.";
+        }
+        setActionsEnabled(false);
+        appendLog({ type: "scenario", message: "Scenario ended" });
+      }
+    }
+
+    document.getElementById("cameraBtn").addEventListener("click", async () => {
+      await enableCamera();
+    });
+
+    document.getElementById("virtualBtn").addEventListener("click", () => {
+      useVirtual();
+    });
+
+    document.getElementById("startBtn").addEventListener("click", () => {
+      startScenario();
+    });
+
+    document.getElementById("stressBtn").addEventListener("click", () => {
+      runStressCheck().catch(err => appendLog({ error: err.message }));
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      resetScenario();
+      appendLog({ type: "scenario", message: "Reset complete" });
+    });
+
+    actionButtons.forEach(btn => {
+      btn.addEventListener("click", () => {
+        evaluateAction(btn.dataset.action).catch(err => appendLog({ error: err.message }));
+      });
+    });
+
+    async function loop() {
+      await detectFaceIfNeeded();
+      await tickScenario();
+      setTimeout(loop, 180);
+    }
+
+    (async function init() {
+      await setupFaceDetector();
+      setZone("N/A");
+      renderScene();
+      loop();
+    })();
+  </script>
+</body>
+</html>
